@@ -81,4 +81,10 @@ mod tests {
     fn test_invalid_character() {
         assert!(evaluate("10 + a").is_err());
     }
+
+    #[test]
+    fn test_ends_with_operator() {
+        assert!(evaluate("10 +").is_err());
+        assert!(evaluate("10 -").is_err());
+    }
 }
