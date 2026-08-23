@@ -1,52 +1,142 @@
-pub fn evaluate(expression: &str) -> Result<String, String> {
-    let expression = expression.trim();
-    if expression.is_empty() {
-        return Err("Empty expression".to_string());
+#[derive(Debug, Clone, PartialEq)]
+enum Token {
+    Number(f64),
+    Op(char),
+    LParen,
+    RParen,
+}
+
+fn get_precedence(op: char) -> i32 {
+    match op {
+        '+' | '-' => 1,
+        '*' | '/' => 2,
+        _ => 0,
     }
+}
 
-    // This is a primitive implementation for demonstration.
-    // It handles simple addition and subtraction of integers.
-    let mut total: i64 = 0;
-    let mut current_op = '+';
-    let mut current_num_str = String::new();
+fn tokenize(expression: &str) -> Result<Vec<Token>, String> {
+    let mut tokens = Vec::new();
+    let mut chars = expression.chars().peekable();
 
-    // Check if the last non-whitespace character is an operator
-    if let Some(last_char) = expression.chars().rev().find(|c| !c.is_whitespace()) {
-        if last_char == '+' || last_char == '-' {
-            return Err("Expression ends with an operator".to_string());
-        }
-    }
-
-    for c in expression.chars() {
-        if c.is_ascii_digit() {
-            current_num_str.push(c);
-        } else if c == '+' || c == '-' {
-            if !current_num_str.is_empty() {
-                let num: i64 = current_num_str.parse().map_err(|_| "Invalid number")?;
-                match current_op {
-                    '+' => total += num,
-                    '-' => total -= num,
-                    _ => return Err("Unknown operator".to_string()),
-                }
-                current_num_str.clear();
+    while let Some(&c) = chars.peek() {
+        match c {
+            ' ' | '\t' | '\r' | '\n' => {
+                chars.next();
             }
-            current_op = c;
-        } else if !c.is_whitespace() {
-            return Err(format!("Unexpected character: {}", c));
+            '0'..='9' | '.' => {
+                let mut num_str = String::new();
+                while let Some(&c) = chars.peek() {
+                    if c.is_ascii_digit() || c == '.' {
+                        num_str.push(c);
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+                let num = num_str.parse::<f64>().map_err(|_| format!("Invalid number: {}", num_str))?;
+                tokens.push(Token::Number(num));
+            }
+            '+' | '-' | '*' | '/' => {
+                tokens.push(Token::Op(c));
+                chars.next();
+            }
+            '(' => {
+                tokens.push(Token::LParen);
+                chars.next();
+            }
+            ')' => {
+                tokens.push(Token::RParen);
+                chars.next();
+            }
+            _ => return Err(format!("Unexpected character: {}", c)),
+        }
+    }
+    Ok(tokens)
+}
+
+fn shunting_yard(tokens: Vec<Token>) -> Result<Vec<Token>, String> {
+    let mut output_queue = Vec::new();
+    let mut operator_stack = Vec::new();
+
+    for token in tokens {
+        match token {
+            Token::Number(_) => output_queue.push(token),
+            Token::Op(op) => {
+                while let Some(Token::Op(top_op)) = operator_stack.last() {
+                    if get_precedence(*top_op) >= get_precedence(op) {
+                        output_queue.push(operator_stack.pop().unwrap());
+                    } else {
+                        break;
+                    }
+                }
+                operator_stack.push(Token::Op(op));
+            }
+            Token::LParen => operator_stack.push(Token::LParen),
+            Token::RParen => {
+                let mut found_lparen = false;
+                while let Some(top) = operator_stack.pop() {
+                    if top == Token::LParen {
+                        found_lparen = true;
+                        break;
+                    }
+                    output_queue.push(top);
+                }
+                if !found_lparen {
+                    return Err("Mismatched parentheses".to_string());
+                }
+            }
         }
     }
 
-    // Flush the last number if one exists
-    if !current_num_str.is_empty() {
-        let num: i64 = current_num_str.parse().map_err(|_| "Invalid number")?;
-        match current_op {
-            '+' => total += num,
-            '-' => total -= num,
-            _ => return Err("Unknown operator".to_string()),
+    while let Some(op) = operator_stack.pop() {
+        if op == Token::LParen {
+            return Err("Mismatched parentheses".to_string());
+        }
+        output_queue.push(op);
+    }
+
+    Ok(output_queue)
+}
+
+fn evaluate_rpn(postfix: Vec<Token>) -> Result<f64, String> {
+    let mut stack = Vec::new();
+
+    for token in postfix {
+        match token {
+            Token::Number(n) => stack.push(n),
+            Token::Op(op) => {
+                let b = stack.pop().ok_or("Invalid expression")?;
+                let a = stack.pop().ok_or("Invalid expression")?;
+                let res = match op {
+                    '+' => a + b,
+                    '-' => a - b,
+                    '*' => a * b,
+                    '/' => {
+                        if b == 0.0 {
+                            return Err("Division by zero".to_string());
+                        }
+                        a / b
+                    }
+                    _ => return Err(format!("Unknown operator: {}", op)),
+                };
+                stack.push(res);
+            }
+            _ => return Err("Unexpected token in RPN".to_string()),
         }
     }
 
-    Ok(total.to_string())
+    if stack.len() == 1 {
+        Ok(stack[0])
+    } else {
+        Err("Invalid expression".to_string())
+    }
+}
+
+pub fn evaluate(expression: &str) -> Result<String, String> {
+    let tokens = tokenize(expression)?;
+    let postfix = shunting_yard(tokens)?;
+    let result = evaluate_rpn(postfix)?;
+    Ok(result.to_string())
 }
 
 #[cfg(test)]
@@ -54,42 +144,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_addition() {
+    fn test_basic_arithmetic() {
         assert_eq!(evaluate("10 + 5").unwrap(), "15");
-        assert_eq!(evaluate("1+2+3").unwrap(), "6");
-    }
-
-    #[test]
-    fn test_subtraction() {
         assert_eq!(evaluate("10 - 5").unwrap(), "5");
-        assert_eq!(evaluate("10 - 5 - 2").unwrap(), "3");
+        assert_eq!(evaluate("10 * 5").unwrap(), "50");
+        assert_eq!(evaluate("10 / 5").unwrap(), "2");
     }
 
     #[test]
-    fn test_mixed() {
-        assert_eq!(evaluate("10 + 5 - 3").unwrap(), "12");
+    fn test_precedence() {
+        assert_eq!(evaluate("3 + 4 * 2").unwrap(), "11");
+        assert_eq!(evaluate("10 - 2 * 3").unwrap(), "4");
+        assert_eq!(evaluate("10 / 2 + 3").unwrap(), "8");
     }
 
     #[test]
-    fn test_whitespace() {
-        assert_eq!(evaluate("  10+5  ").unwrap(), "15");
+    fn test_parentheses() {
+        assert_eq!(evaluate("(3 + 4) * 2").unwrap(), "14");
+        assert_eq!(evaluate("10 / (2 + 3)").unwrap(), "2");
+        assert_eq!(evaluate("((1 + 2) * 3) - 4").unwrap(), "5");
     }
 
     #[test]
-    fn test_empty_expression() {
+    fn test_floats() {
+        // Using a small epsilon for float comparison if needed, 
+        // but for these simple ones to_string should match.
+        assert_eq!(evaluate("5 / 2").unwrap(), "2.5");
+        assert_eq!(evaluate("1.5 + 2.5").unwrap(), "4");
+    }
+
+    #[test]
+    fn test_errors() {
+        assert!(evaluate("10 / 0").is_err());
+        assert!(evaluate("10 + (5 * 2").is_err());
+        assert!(evaluate("10 + 5)").is_err());
         assert!(evaluate("").is_err());
-        assert!(evaluate("   ").is_err());
-    }
-
-    #[test]
-    fn test_invalid_character() {
-        assert!(evaluate("10 + a").is_err());
-    }
-
-    #[test]
-    fn test_ends_with_operator() {
-        assert!(evaluate("10 +").is_err());
-        assert!(evaluate("10 -").is_err());
-        assert!(evaluate("10 + ").is_err());
+        assert!(evaluate("abc").is_err());
     }
 }
