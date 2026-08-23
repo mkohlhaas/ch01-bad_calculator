@@ -10,6 +10,13 @@ pub fn evaluate(expression: &str) -> Result<String, String> {
     let mut current_op = '+';
     let mut current_num_str = String::new();
 
+    // Check if the last non-whitespace character is an operator
+    if let Some(last_char) = expression.chars().rev().find(|c| !c.is_whitespace()) {
+        if last_char == '+' || last_char == '-' {
+            return Err("Expression ends with an operator".to_string());
+        }
+    }
+
     for c in expression.chars() {
         if c.is_ascii_digit() {
             current_num_str.push(c);
@@ -37,9 +44,6 @@ pub fn evaluate(expression: &str) -> Result<String, String> {
             '-' => total -= num,
             _ => return Err("Unknown operator".to_string()),
         }
-    } else if total == 0 && !expression.contains('0') {
-        // This handles cases where the expression might end in an operator like "10 +"
-        return Err("Expression ends with an operator".to_string());
     }
 
     Ok(total.to_string())
@@ -86,5 +90,6 @@ mod tests {
     fn test_ends_with_operator() {
         assert!(evaluate("10 +").is_err());
         assert!(evaluate("10 -").is_err());
+        assert!(evaluate("10 + ").is_err());
     }
 }
