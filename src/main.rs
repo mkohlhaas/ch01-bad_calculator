@@ -1,5 +1,7 @@
 #![allow(unused)]
 
+mod evaluator;
+
 use std::io::Write;
 use std::process::exit;
 
@@ -7,7 +9,7 @@ type ExprResult = String;
 type ExprError = String;
 
 fn evaluate_expression(expression: &str) -> Result<ExprResult, ExprError> {
-    todo!()
+    evaluator::evaluate(expression)
 }
 
 fn main() {
