@@ -8,10 +8,6 @@ use std::process::exit;
 type ExprResult = String;
 type ExprError = String;
 
-fn evaluate_expression(expression: &str) -> Result<ExprResult, ExprError> {
-    evaluator::evaluate(expression)
-}
-
 fn main() {
     let mut buf = String::new();
 
@@ -26,7 +22,7 @@ fn main() {
             exit(0)
         }
 
-        match evaluate_expression(&buf) {
+        match evaluator::evaluate(&buf) {
             Ok(result) => println!("{result}"),
             Err(error) => println!("Error: {error}"),
         }
