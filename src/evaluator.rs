@@ -144,6 +144,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_tokenize() {
+        // Test numbers and operators
+        let tokens = tokenize("10 + 5.5 * 2").unwrap();
+        assert_eq!(tokens, vec![
+            Token::Number(10.0),
+            Token::Op('+'),
+            Token::Number(5.5),
+            Token::Op('*'),
+            Token::Number(2.0),
+        ]);
+
+        // Test parentheses and whitespace
+        let tokens = tokenize(" ( 1 + 2 ) ").unwrap();
+        assert_eq!(tokens, vec![
+            Token::LParen,
+            Token::Number(1.0),
+            Token::Op('+'),
+            Token::Number(2.0),
+            Token::RParen,
+        ]);
+
+        // Test division and subtraction
+        let tokens = tokenize("10 / 2 - 1").unwrap();
+        assert_eq!(tokens, vec![
+            Token::Number(10.0),
+            Token::Op('/'),
+            Token::Number(2.0),
+            Token::Op('-'),
+            Token::Number(1.0),
+        ]);
+
+        // Test error on invalid character
+        assert!(tokenize("10 + a").is_err());
+    }
+
+    #[test]
     fn test_basic_arithmetic() {
         assert_eq!(evaluate("10 + 5").unwrap(), "15");
         assert_eq!(evaluate("10 - 5").unwrap(), "5");
